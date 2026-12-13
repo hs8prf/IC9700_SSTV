@@ -1,0 +1,25 @@
+[Unit]
+Description=SSTV camera and radio dashboard
+After=network.target
+
+[Service]
+User=sstv
+Group=sstv
+SupplementaryGroups=audio dialout plugdev
+WorkingDirectory=/opt/sstv
+Environment=SSTV_CONFIG=/etc/sstv/config.toml
+ExecStart=/opt/sstv/venv/bin/python /opt/sstv/station.py
+Restart=on-failure
+RestartSec=3
+KillMode=mixed
+TimeoutStopSec=12
+StateDirectory=sstv
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

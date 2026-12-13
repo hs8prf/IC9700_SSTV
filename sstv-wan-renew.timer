@@ -1,0 +1,10 @@
+[Unit]
+Description=Check the SSTV WAN TLS certificate for renewal
+
+[Timer]
+OnCalendar=*-*-* 00,06,12,18:00:00
+RandomizedDelaySec=20m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

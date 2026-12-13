@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="sstv-token" content="{{ csrf }}">
+  <meta name="theme-color" content="#0b111a">
+  <title>SSTV Station</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css') }}">
+  <script src="{{ url_for('static', filename='dashboard.js') }}" defer></script>
+</head>
+<body data-icom="{{ 'yes' if icom else 'no' }}">
+  <header class="masthead">
+    <div class="mast-inner">
+      <div class="brand"><span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span> SSTV<span class="divider"></span><span class="brand-detail">Raspberry Pi</span></div>
+      <nav class="station-tabs" aria-label="Station tabs">
+        <a href="/"{% if not icom %} aria-current="page"{% endif %}>SSTV via USB</a>
+        <a href="/icom"{% if icom %} aria-current="page"{% endif %}>IC-9700 via LAN</a>
+      </nav>
+      <span id="connection" class="connection"><span></span> Connecting</span>
+    </div>
+  </header>
+  <main>
+    <div class="page-title">
+      <h1>{{ 'Icom IC-9700' if icom else 'SSTV Station' }}</h1>
+      {% if callsign %}<span class="callsign">{{ callsign }}</span>{% endif %}
+    </div>
+    {% if icom %}
+    <div class="mobile-views" role="group" aria-label="Choose a control panel">
+      <button id="mobile-sstv" class="secondary" type="button" aria-pressed="true" aria-controls="send-panel preview-panel">Images and SSTV</button>
+      <button id="mobile-radio" class="secondary" type="button" aria-pressed="false" aria-controls="radio-panel">Radio controls</button>
+    </div>
+    {% endif %}
+    <div class="layout" data-mobile-view="sstv">
+      <section class="panel station-status" aria-labelledby="status-title">
+        <div class="status-heading"><h2 id="status-title">Station status</h2><span id="phase" class="tag">Connecting</span></div>
+        <div class="status-content">
+          <p id="message" role="status">Reading station status</p>
+          <div id="progress-wrap" hidden>
+            <label for="progress" id="progress-clock">Playback</label>
+            <progress id="progress" value="0" max="100"></progress>
+          </div>
+          <p id="tx-waiting" class="field-note" hidden></p>
+        </div>
+      </section>
+      <section class="panel controls" id="send-panel" aria-labelledby="control-title">
+        <div class="panel-head"><h2 id="control-title">Send SSTV</h2>{% if icom %}<a class="radio-jump" href="#radio-panel">Radio controls ↓</a>{% endif %}</div>
+        <div class="content">
+          <div class="sstv-fields">
+            <div>
+              <label for="mode">SSTV mode</label>
+              <select id="mode">
+                {% for key, (encoder, label, seconds) in modes.items() %}<option value="{{ key }}" data-duration="{{ seconds }}" data-size="{{ encoder.WIDTH }} × {{ encoder.HEIGHT }}"{% if key == 'PD120' %} selected{% endif %}>{{ label }}</option>{% endfor %}
+              </select>
+              <p id="mode-info" class="field-note"></p>
+            </div>
+            <div>
+              <div class="volume-label"><label for="level">Output volume</label><output id="level-value" for="level">30%</output></div>
+              <input id="level" type="range" min="5" max="100" step="1" value="30">
+            </div>
+          </div>
+          <div class="buttons">
+            <button type="button" id="capture" class="secondary" disabled>Capture</button>
+            <button type="button" id="send" class="primary" disabled>{{ 'Send via IC-9700' if icom else 'Send SSTV' }}</button>
+            <button type="button" id="encode" class="text-button" disabled>Create WAV</button>
+            <button type="button" id="stop" class="stop" disabled>Stop</button>
+          </div>
+          {% if icom %}<p id="icom-send-note" class="field-note tx-note">Set MOD Input to LAN and turn off Split before sending.</p>{% endif %}
+          <a id="download" class="download" hidden>Download WAV</a>
+        </div>
+        <section class="spectrum" aria-labelledby="spectrum-title">
+          <div class="spectrum-heading">
+            <h2 id="spectrum-title">Spectrum IC-9700</h2>
+            <button id="spectrum-toggle" class="secondary" type="button" aria-pressed="false" disabled>Show Spectrum</button>
+          </div>
+          <canvas id="spectrum-plot" width="640" height="144" hidden role="img" aria-label="Signal strength by frequency"></canvas>
+          <div id="spectrum-scale" class="spectrum-scale mono" hidden>
+            <span id="spectrum-low"></span><span id="spectrum-center"></span><span id="spectrum-high"></span>
+          </div>
+          <p id="spectrum-status" class="field-note" role="status"></p>
+        </section>
+        <details id="send-schedule-settings" class="camera-settings send-schedule-settings" hidden>
+          <summary>Transmission schedule</summary>
+          <form id="send-schedule-form">
+            <div class="schedule-fields">
+              <label for="schedule-kind">Repeat</label>
+              <select id="schedule-kind">
+                <option value="interval">Every N minutes</option>
+                <option value="daily">Daily at set times</option>
+              </select>
+              <div id="schedule-interval-fields">
+                <label for="schedule-minutes">Interval (minutes)</label>
+                <input id="schedule-minutes" type="number" min="1" step="1" value="15" required>
+              </div>
+              <div id="schedule-daily-fields" hidden>
+                <label for="schedule-times">Bangkok time (24-hour)</label>
+                <input id="schedule-times" type="text" placeholder="07:00, 12:00, 18:30" disabled>
+              </div>
+              <p id="schedule-selection" class="field-note"></p>
+              {% if icom %}<p class="field-note">The radio must be in RX at the saved frequency and mode, with Split off and MOD Input set to LAN.</p>{% endif %}
+            </div>
+            <div class="schedule-buttons">
+              <button type="submit" id="save-schedule" class="primary" disabled>Start schedule</button>
+              <button type="button" id="cancel-schedule" class="text-button" disabled hidden>Cancel schedule</button>
+            </div>
+          </form>
+          <div class="schedule-status" role="status">
+            <p id="schedule-result" class="field-note" hidden></p>
+          </div>
+        </details>
+        <p id="schedule-next" class="field-note schedule-next" hidden></p>
+        <details id="com-settings" class="camera-settings com-settings" hidden>
+          <summary>USB and COM port</summary>
+          <dl class="hardware"><div><dt>USB sound card</dt><dd>{{ audio or 'Not configured' }}</dd></div><div><dt>PTT</dt><dd>{{ ptt }}</dd></div><div><dt>COM port</dt><dd id="current-ptt-port">—</dd></div></dl>
+          <form id="ptt-settings-form" hidden>
+            <label for="ptt-port">USB-to-RS232 adapter</label>
+            <select id="ptt-port" disabled></select>
+            <p id="ptt-port-note" class="field-note" hidden>No USB-to-RS232 adapter detected.</p>
+            <button type="submit" id="save-ptt-port" class="secondary" disabled>Save port</button>
+          </form>
+        </details>
+      </section>
+      <section class="panel feed" id="preview-panel" aria-labelledby="preview-title">
+        <div class="panel-head">
+          <div><h2 id="preview-title">Image preview</h2><p>IP camera <span class="mono">{{ camera }}</span></p></div>
+          <span id="frame-tag" class="tag">Ready to capture</span>
+        </div>
+        <div class="camera-selection">
+          <div id="camera-selection" class="view-setting" hidden>
+            <label for="camera-channel">Camera</label>
+            <select id="camera-channel" disabled>
+              {% for channel in range(1, 9) %}<option value="{{ channel }}">Camera {{ channel }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="view-setting">
+            <label for="preview-size">Image preview</label>
+            <select id="preview-size">
+              <option value="full">Full resolution</option>
+              <option value="native">SSTV resolution</option>
+            </select>
+          </div>
+        </div>
+        <div class="viewport" id="viewport">
+          <img id="preview" alt="Preview of the image to be sent via SSTV" hidden>
+          <div id="placeholder"><span class="camera-icon" aria-hidden="true"></span><strong id="preview-placeholder-title">No image captured</strong><small id="preview-placeholder-hint">Select Capture to refresh the image.</small></div>
+        </div>
+        <div class="feed-footer">
+          <span>Captured at <time id="capture-time">—</time></span>
+          <a id="open-full-frame" target="_blank" rel="noopener" hidden>Open full image</a>
+          <span id="preview-dimensions" hidden></span>
+        </div>
+        {% if icom %}
+        <section class="sstv-receiver" aria-labelledby="sstv-rx-title">
+          <div class="sstv-receiver-heading">
+            <h2 id="sstv-rx-title">Receive SSTV</h2>
+            <span id="sstv-rx-indicator" class="tag" hidden>On</span>
+            <button id="sstv-rx-toggle" class="secondary" type="button" aria-pressed="false" disabled>Start receiving</button>
+          </div>
+          <p id="sstv-rx-status" class="field-note" role="status">Receiver is off.</p>
+          <p id="sstv-rx-storage-error" class="field-note" role="status" hidden>Could not save to the Pi. Download the latest completed image to keep a copy.</p>
+          <progress id="sstv-rx-progress" max="100" value="0" aria-label="SSTV receive progress" hidden></progress>
+          <figure id="sstv-rx-image" hidden>
+            <img id="sstv-rx-preview" alt="Image received via SSTV">
+            <figcaption>
+              <span id="sstv-rx-caption" class="field-note"></span>
+              <a id="sstv-rx-download" download>Download PNG</a>
+            </figcaption>
+          </figure>
+        </section>
+        {% else %}
+        <details id="camera-settings" class="camera-settings" hidden>
+          <summary>NVR credentials</summary>
+          <form id="camera-auth">
+            <label>Username <input id="nvr-user" type="text" autocomplete="username" maxlength="200" required></label>
+            <label>Password <input id="nvr-password" type="password" autocomplete="current-password" maxlength="200" required></label>
+            <button type="submit" class="secondary" id="save-camera" disabled>Save credentials</button>
+          </form>
+        </details>
+        {% endif %}
+      </section>
+      {% if icom %}
+      <section class="panel radio-panel" id="radio-panel" aria-labelledby="radio-title">
+        <div class="panel-head"><h2 id="radio-title">IC-9700 controls</h2></div>
+        <div class="content">
+          <form id="icom-controls">
+            <div class="radio-fields">
+              <div>
+                <label for="icom-frequency">Frequency (MHz)</label>
+                <input id="icom-frequency" type="number" inputmode="decimal" min="0.000001" max="1400" step="0.000001" placeholder="145.500" required>
+              </div>
+              <div>
+                <label for="icom-mode">Radio mode</label>
+                <select id="icom-mode">
+                  <option value="" disabled selected>Select a mode</option>
+                  {% for mode in radio_modes %}<option value="{{ mode }}"{% if mode in sstv_tx_modes %} data-sstv-tx{% endif %}>{{ mode }}</option>{% endfor %}
+                </select>
+              </div>
+            </div>
+            <div class="buttons">
+              <button type="button" class="secondary" id="icom-read" disabled>Read status</button>
+              <button type="submit" class="secondary" id="icom-tune" disabled>Apply frequency and mode</button>
+              <button type="button" class="secondary" id="icom-wake" disabled>Power on</button>
+              <button type="button" class="secondary" id="icom-standby" disabled>Standby</button>
+            </div>
+            <p id="icom-reading" class="field-note"></p>
+          </form>
+          <div class="buttons radio-actions">
+            <button id="icom-listen" class="secondary" type="button" aria-pressed="false" disabled>Listen</button>
+            <button id="icom-ptt" class="stop" type="button" aria-pressed="false" disabled>Hold to transmit (PTT)</button>
+          </div>
+          <p id="icom-audio-status" class="field-note" role="status"></p>
+          <details class="radio-adjustments">
+            <summary>MOD Input</summary>
+            <form id="icom-mod-form">
+              <div class="buttons mod-profiles" role="group" aria-label="MOD Input profile">
+                <button id="icom-mod-off" class="secondary" type="button" aria-pressed="true">DATA OFF</button>
+                <button id="icom-mod-data" class="secondary" type="button" aria-pressed="false">DATA</button>
+              </div>
+              <p id="icom-mod-current" class="field-note">Select Read status to load the current settings.</p>
+              <label for="icom-mod-source">Audio source</label>
+              <select id="icom-mod-source" required disabled>
+                <option value="" disabled selected>Select an audio source</option>
+                {% for label in mod_inputs %}<option value="{{ loop.index0 }}">{{ label }}</option>{% endfor %}
+              </select>
+              <button id="icom-mod-apply" class="secondary" type="submit" disabled>Apply MOD Input</button>
+            </form>
+          </details>
+          <details class="radio-adjustments">
+            <summary>Volume, squelch and RF power</summary>
+            <form id="icom-rf-form">
+              <div class="volume-label"><label for="icom-rf-level">RF power setting</label><output id="icom-rf-value" for="icom-rf-level">—</output></div>
+              <input id="icom-rf-level" type="range" min="0" max="100" step="1" disabled>
+              <button id="icom-rf-apply" class="secondary" type="submit" disabled>Apply RF power</button>
+            </form>
+            <div class="volume-label"><label for="icom-volume">Browser volume</label><output id="icom-volume-value" for="icom-volume">50%</output></div>
+            <input id="icom-volume" type="range" min="0" max="100" value="50">
+            <form id="icom-squelch-form">
+              <div class="volume-label"><label for="icom-squelch">Radio squelch</label><output id="icom-squelch-value" for="icom-squelch">—</output></div>
+              <input id="icom-squelch" type="range" min="0" max="100" step="1" disabled>
+              <button id="icom-squelch-apply" class="secondary" type="submit" disabled>Apply squelch</button>
+            </form>
+          </details>
+          <section class="radio-instruments" aria-labelledby="meter-title">
+            <h3 id="meter-title">Station meters <span id="icom-meter-state" class="tag">No data</span></h3>
+            <div class="radio-meters">
+              {% for key, label, min, max in [('signal', 'S-meter (RX)', 0, 241), ('temperature', 'Pi CPU temperature', 0, 100), ('power', 'RF output (Po, est. W)', 0, 100), ('swr', 'VSWR', 1, 3), ('voltage', 'PA voltage (VCC / VD)', 0, 17), ('current', 'PA current (ID)', 0, 22)] %}
+              <div class="radio-meter"><label for="meter-{{ key }}">{{ label }}</label><output id="meter-{{ key }}-value">—</output><meter id="meter-{{ key }}" min="{{ min }}" max="{{ max }}" value="{{ min }}"></meter></div>
+              {% endfor %}
+            </div>
+            <p id="icom-extra-meters" class="field-note"></p>
+            <details><summary>Radio status</summary><dl id="icom-details" class="hardware"></dl></details>
+          </section>
+          <details class="camera-settings radio-connection" id="icom-connection">
+            <summary>LAN connection</summary>
+            <form id="icom-connect-form">
+              <label>IP <input id="icom-host" placeholder="192.168.1.20"></label>
+              <label>UDP port <input type="number" id="icom-port" value="50001" min="1" max="65535" required></label>
+              <label>User <input id="icom-user" maxlength="16" autocomplete="username"></label>
+              <label>Password <input type="password" id="icom-password" maxlength="16" autocomplete="current-password"></label>
+              <button type="submit" class="secondary" id="icom-connect" disabled>Connect</button>
+              <button type="button" class="secondary" id="icom-disconnect" disabled>Disconnect</button>
+            </form>
+            <p id="icom-reconnect-note" class="field-note" hidden>Leave IP, User and Password blank to reconnect with saved settings.</p>
+          </details>
+        </div>
+      </section>
+      {% endif %}
+    </div>
+  </main>
+</body>
+</html>

@@ -1,0 +1,20 @@
+# Enter the complete stream or snapshot URL for the camera/NVR.
+# URL-encode special characters in credentials, such as @ as %40.
+camera_url = "rtsp://203.150.33.194:1024/Streaming/Channels/301"
+camera_host = "203.150.33.194"
+
+# After `aplay -l`, use the USB card ID, for example plughw:CARD=Device,DEV=0.
+audio_device = "plughw:CARD=Set,DEV=0"
+
+# Use a stable /dev/serial/by-id/ path from `ls -l /dev/serial/by-id/`.
+ptt_port = ""
+# off = WAV only. Choose rts or dtr to match the radio interface.
+ptt_line = "rts"
+# Set false only for an interface that keys when the selected line is inactive.
+ptt_active_high = true
+ptt_lead_ms = 400
+ptt_tail_ms = 200
+# Labels included in the preview and transmitted image.
+callsign = "HS8PRF"
+grid_locator = "OK03ku"
+station_location = "nongchok bangkok"

@@ -1,0 +1,22 @@
+[Unit]
+Description=LAN access for the SSTV dashboard
+After=network-online.target sstv.service
+Wants=network-online.target sstv.service
+
+[Service]
+User=www-data
+Group=www-data
+RuntimeDirectory=sstv-lan
+RuntimeDirectoryMode=0750
+ExecStart=/usr/sbin/nginx -c /etc/sstv-lan/nginx.conf -g 'daemon off;'
+Restart=on-failure
+RestartSec=4
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+IPAddressAllow=localhost @SUBNET@
+IPAddressDeny=any
+
+[Install]
+WantedBy=multi-user.target

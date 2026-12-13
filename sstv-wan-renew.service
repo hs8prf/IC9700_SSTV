@@ -1,0 +1,8 @@
+[Unit]
+Description=Renew the SSTV WAN TLS certificate
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/sstv/wan-cert.sh
